@@ -45,7 +45,7 @@ use crate::agent::context::prompt::PromptContext;
 
 use super::components::tool::SimpleToolRegistry;
 use super::{Session, SessionManager};
-use mofa_kernel::agent::components::tool::{Tool, ToolInput, ToolRegistry};
+use mofa_kernel::agent::components::tool::{Tool, ToolInput, ToolRegistry, ToolSandbox};
 
 // ============================================================================
 // Agent Executor Configuration
@@ -147,6 +147,8 @@ pub struct AgentExecutor {
     sessions: Arc<SessionManager>,
     /// Configuration
     config: AgentExecutorConfig,
+    /// Optional tool execution sandbox
+    sandbox: Option<Arc<dyn ToolSandbox>>,
 }
 
 impl AgentExecutor {
@@ -178,6 +180,7 @@ impl AgentExecutor {
             tools,
             sessions,
             config: AgentExecutorConfig::default(),
+            sandbox: None,
         })
     }
 
@@ -213,6 +216,7 @@ impl AgentExecutor {
             tools,
             sessions,
             config,
+            sandbox: None,
         })
     }
 
@@ -220,6 +224,16 @@ impl AgentExecutor {
     pub async fn register_tool(&self, tool: Arc<dyn Tool>) -> AgentResult<()> {
         let mut tools = self.tools.write().await;
         tools.register(tool)
+    }
+
+    /// Set a tool execution sandbox.
+    ///
+    /// When set, all tool executions will be routed through the sandbox,
+    /// which enforces timeouts, capability checks, and audit logging.
+    /// Without a sandbox, tools execute directly (legacy behavior).
+    pub fn with_sandbox(mut self, sandbox: Arc<dyn ToolSandbox>) -> Self {
+        self.sandbox = Some(sandbox);
+        self
     }
 
     /// Process a user message
@@ -361,7 +375,18 @@ impl AgentExecutor {
                         let tools_guard = self.tools.read().await;
                         if let Some(tool) = tools_guard.get(&tool_call.name) {
                             let input = ToolInput::from_json(tool_call.arguments.clone());
-                            tool.execute(input, &AgentContext::new("executor")).await
+                            let ctx = AgentContext::new("executor");
+                            if let Some(ref sandbox) = self.sandbox {
+                                // Execute through sandbox — enforces timeouts,
+                                // capability checks, and audit logging
+                                sandbox
+                                    .execute_sandboxed(tool.as_ref(), input, &ctx)
+                                    .await?
+                                    .result
+                            } else {
+                                // Legacy path — direct execution without sandbox
+                                tool.execute(input, &ctx).await
+                            }
                         } else {
                             return Err(AgentError::ExecutionFailed(format!(
                                 "Tool not found: {}",
