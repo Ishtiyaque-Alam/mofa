@@ -140,6 +140,47 @@ impl Tool for RateLimitedTool {
 }
 ```
 
+## Tool Execution Sandbox
+
+MoFA provides a built-in sandbox for isolating tool execution. The sandbox enforces security policies without requiring tools to be rewritten.
+
+### Configuring the Sandbox
+
+```rust
+use mofa_foundation::agent::sandbox::{SandboxConfig, SandboxedToolExecutor};
+use mofa_kernel::agent::components::tool::SandboxCapability;
+use std::sync::Arc;
+
+// Restrictive sandbox for untrusted tools
+let sandbox = Arc::new(SandboxedToolExecutor::new(
+    SandboxConfig::restrictive()
+        .with_timeout(5_000)              // 5 second timeout
+        .with_max_output(256 * 1024)      // 256 KB max output
+        .deny_capability(SandboxCapability::ProcessExec)
+        .deny_capability(SandboxCapability::FileSystemWrite),
+));
+
+let executor = AgentExecutor::new(llm, workspace)
+    .await?
+    .with_sandbox(sandbox);
+```
+
+### Sandbox Enforcement
+
+The sandbox automatically:
+- **Checks capabilities** before execution — denies tools that need disallowed resources
+- **Enforces timeouts** — kills long-running tools via `tokio::time::timeout`
+- **Truncates output** — prevents tools from returning unbounded data
+- **Audit logs** — records all sandbox decisions via `tracing`
+
+### Security Presets
+
+| Preset | Timeout | Capabilities | Use Case |
+|--------|---------|-------------|----------|
+| `restrictive()` | 5s | None | Untrusted third-party tools |
+| `default()` | 30s | Network, FileSystemRead, EnvAccess | General purpose |
+| `permissive()` | 5min | All | Trusted development |
+
 ## LLM Security
 
 ### Prompt Injection Prevention
@@ -278,6 +319,8 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 - [ ] API keys stored securely, not in code
 - [ ] Input validation on all user input
 - [ ] Tools follow least privilege principle
+- [ ] Tool execution sandbox enabled for untrusted tools
+- [ ] ToolMetadata flags set correctly on all tools
 - [ ] Rate limiting on external calls
 - [ ] Prompt injection prevention
 - [ ] Sensitive data redacted in logs
@@ -288,5 +331,7 @@ tokio = { version = "1", default-features = false, features = ["rt-multi-thread"
 
 ## See Also
 
+- [Tools](../concepts/tools.md) — Tool sandboxing overview
+- [Tool Development](../guides/tool-development.md) — Sandboxing tools guide
 - [Production Deployment](production.md) — Deploying securely
 - [Configuration](../appendix/configuration.md) — Security configuration options

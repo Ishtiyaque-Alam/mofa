@@ -18,6 +18,7 @@ The microkernel core providing minimal abstractions and types.
 |-------|-------------|
 | `MoFAAgent` | Core agent interface |
 | `Tool` | Tool interface for function calling |
+| `ToolSandbox` | Sandbox interface for secure tool execution |
 | `Memory` | Memory/storage interface |
 | `AgentPlugin` | Plugin interface |
 

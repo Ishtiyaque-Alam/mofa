@@ -7,6 +7,7 @@ The business layer providing concrete implementations and integrations.
 `mofa-foundation` provides:
 - LLM integration (OpenAI, Anthropic)
 - Agent patterns (ReAct, Secretary)
+- Tool execution sandbox
 - Persistence layer
 - Workflow orchestration
 - Collaboration protocols
@@ -18,6 +19,7 @@ The business layer providing concrete implementations and integrations.
 | `llm` | LLM client and providers |
 | `react` | ReAct agent pattern |
 | `secretary` | Secretary agent pattern |
+| `sandbox` | Secure tool execution sandbox |
 | `persistence` | Storage backends |
 | `workflow` | Workflow orchestration |
 | `coordination` | Multi-agent coordination |

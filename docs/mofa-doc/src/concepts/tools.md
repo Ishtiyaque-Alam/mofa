@@ -262,6 +262,55 @@ pub trait StreamingTool: Tool {
 }
 ```
 
+## Tool Execution Sandbox
+
+MoFA provides a sandbox layer for secure tool execution. The sandbox wraps tool invocations with configurable security policies, timeouts, and capability checks.
+
+### Sandbox Capabilities
+
+Tools declare what resources they need via `ToolMetadata`. The sandbox checks these against allowed capabilities:
+
+| Capability | Description |
+|------------|-------------|
+| `Network` | HTTP, TCP, and other network access |
+| `FileSystemRead` | Read files from disk |
+| `FileSystemWrite` | Write files to disk |
+| `ProcessExec` | Spawn child processes |
+| `EnvAccess` | Read environment variables |
+| `UnlimitedTime` | Bypass execution timeout |
+
+### Configuration Presets
+
+```rust
+use mofa_foundation::agent::sandbox::{SandboxConfig, SandboxedToolExecutor};
+use mofa_kernel::agent::components::tool::SandboxCapability;
+
+// For untrusted tools: 5s timeout, no capabilities
+let restrictive = SandboxConfig::restrictive();
+
+// For trusted environments: 5min timeout, all capabilities
+let permissive = SandboxConfig::permissive();
+
+// Custom: start restrictive, allow network
+let custom = SandboxConfig::restrictive()
+    .with_timeout(10_000)
+    .allow_capability(SandboxCapability::Network);
+```
+
+### Using with AgentExecutor
+
+```rust
+use std::sync::Arc;
+
+let sandbox = Arc::new(SandboxedToolExecutor::new(SandboxConfig::default()));
+
+let executor = AgentExecutor::new(llm, workspace)
+    .await?
+    .with_sandbox(sandbox);
+```
+
+Without `.with_sandbox()`, tools execute directly (backward compatible).
+
 ## Best Practices
 
 1. **Clear Descriptions**: Write tool descriptions that help the LLM understand when to use them
@@ -269,9 +318,11 @@ pub trait StreamingTool: Tool {
 3. **Error Messages**: Return helpful error messages for debugging
 4. **Idempotency**: Design tools to be idempotent when possible
 5. **Timeouts**: Set appropriate timeouts for external calls
+6. **Security Metadata**: Set `ToolMetadata` flags (`is_dangerous`, `requires_network`, `requires_filesystem`) so the sandbox can enforce policies
 
 ## See Also
 
 - [Tool Development Guide](../guides/tool-development.md) — Detailed guide for creating tools
+- [Security](../advanced/security.md) — Security best practices including tool sandboxing
 - [Agents](agents.md) — Using tools with agents
 - [Examples: Tools](../examples/core-agents.md) — Tool examples

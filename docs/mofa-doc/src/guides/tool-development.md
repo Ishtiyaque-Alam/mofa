@@ -332,6 +332,56 @@ mod tests {
 }
 ```
 
+## Sandboxing Tools
+
+MoFA provides a sandbox that wraps tool execution with timeouts, capability checks, and audit logging. Tools opt-in by setting `ToolMetadata` flags.
+
+### Declaring Tool Requirements
+
+```rust
+use mofa_kernel::agent::components::tool::ToolMetadata;
+
+#[async_trait]
+impl Tool for HttpGetTool {
+    fn name(&self) -> &str { "http_get" }
+    fn description(&self) -> &str { "Make an HTTP GET request" }
+
+    fn metadata(&self) -> ToolMetadata {
+        ToolMetadata::default()
+            .needs_network()      // Declares network requirement
+            // .needs_filesystem() // If tool reads files
+            // .dangerous()        // If tool has side effects
+    }
+
+    // ...
+}
+```
+
+### Running Tools in a Sandbox
+
+```rust
+use mofa_foundation::agent::sandbox::{SandboxConfig, SandboxedToolExecutor};
+use std::sync::Arc;
+
+// Create a restrictive sandbox for untrusted tools
+let sandbox = Arc::new(SandboxedToolExecutor::new(
+    SandboxConfig::restrictive()
+        .with_timeout(5000)
+        .allow_capability(SandboxCapability::Network),
+));
+
+// Wire into executor
+let executor = AgentExecutor::new(llm, workspace)
+    .await?
+    .with_sandbox(sandbox);
+```
+
+The sandbox will:
+- **Deny** tools that require capabilities not allowed by the config
+- **Timeout** tools that exceed the configured execution limit
+- **Truncate** output that exceeds `max_output_bytes`
+- **Audit log** all sandbox decisions via `tracing`
+
 ## Best Practices
 
 1. **Clear Descriptions**: Help the LLM understand when to use your tool
@@ -340,9 +390,11 @@ mod tests {
 4. **Timeouts**: Set timeouts for external operations
 5. **Idempotency**: Design tools to be safely retried
 6. **Rate Limiting**: Respect API rate limits
+7. **Security Metadata**: Always set `ToolMetadata` flags (`needs_network()`, `needs_filesystem()`, `dangerous()`) for sandbox enforcement
 
 ## See Also
 
 - [Tools Concept](../concepts/tools.md) — Tool overview
+- [Security](../advanced/security.md) — Security best practices
 - [Agents](../concepts/agents.md) — Using tools with agents
 - [Examples](../examples/core-agents.md) — Tool examples
